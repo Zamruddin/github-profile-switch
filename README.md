@@ -53,6 +53,10 @@ The app is C# and WPF, built with the compiler included in Windows. You don't ne
 | `.\build-setup.ps1` | Builds the installer into `dist`. Needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) in `.tools\InnoSetup`. |
 | `.\test-setup.ps1` | Installs and uninstalls a separately named test copy. |
 
+## License
+
+[MIT](LICENSE). You are free to use, change and share this, as long as you keep the copyright notice.
+
 ---
 
 This is an independent project, not made or endorsed by GitHub.
