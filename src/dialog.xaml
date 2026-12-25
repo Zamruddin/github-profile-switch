@@ -1,0 +1,27 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="400" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Case}"
+        FontFamily="Segoe UI" FontSize="13">
+  <Grid Margin="20">
+    <StackPanel x:Name="SignIn">
+      <TextBlock TextWrapping="Wrap" Text="In your browser, sign in to the GitHub account you want to add. If a different account is open there, switch to the right one first."/>
+      <TextBlock Margin="0,16,0,0" Foreground="{DynamicResource Muted}" Text="Enter this code on GitHub:"/>
+      <TextBox x:Name="Code" Text="Getting code…" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+               Padding="0" FontFamily="Bahnschrift" FontSize="30" AutomationProperties.Name="One-time code"/>
+      <Button x:Name="Open" Content="Copy code and open GitHub" IsEnabled="False" IsDefault="True"/>
+      <TextBlock x:Name="Message" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"
+                 AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+    <StackPanel x:Name="Details" Visibility="Collapsed">
+      <TextBlock x:Name="Account" Margin="0,0,0,14" FontWeight="SemiBold"/>
+      <TextBlock Text="Profile label, such as Personal or Official"/>
+      <TextBox x:Name="Label" MaxLength="30" AutomationProperties.Name="Profile label"/>
+      <TextBlock Text="Name on commits"/>
+      <TextBox x:Name="Person" AutomationProperties.Name="Name on commits"/>
+      <TextBlock Text="Email on commits"/>
+      <TextBox x:Name="Email" AutomationProperties.Name="Email on commits"/>
+      <Button x:Name="Save" Content="Save profile" IsEnabled="False"/>
+    </StackPanel>
+  </Grid>
+</Window>
