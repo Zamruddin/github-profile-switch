@@ -21,6 +21,10 @@
       <TextBox x:Name="Person" AutomationProperties.Name="Name on commits"/>
       <TextBlock Text="Email on commits"/>
       <TextBox x:Name="Email" AutomationProperties.Name="Email on commits"/>
+      <Button x:Name="Private" Content="Use GitHub's private email" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+      <TextBlock x:Name="PrivateNote" TextWrapping="Wrap" Margin="0,0,0,16" Foreground="{DynamicResource Muted}"
+                 Text="Commits on public projects show your email to everyone. The private one hides it."
+                 AutomationProperties.LiveSetting="Polite"/>
       <Button x:Name="Save" Content="Save profile" IsEnabled="False"/>
     </StackPanel>
   </Grid>

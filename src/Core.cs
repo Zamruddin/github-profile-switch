@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Xml.Serialization;
 
 public class Profile
@@ -14,15 +15,27 @@ public class Profile
     public string Login { get; set; }
     public string Name { get; set; }
     public string Email { get; set; }
+    public List<string> Folders { get; set; }
+    public Profile() { Folders = new List<string>(); }
 }
 
 public static class Store
 {
     // GHSWITCH_HOME lets the tests run without touching real profiles.
-    static readonly string Dir = Environment.GetEnvironmentVariable("GHSWITCH_HOME")
+    public static readonly string Dir = Environment.GetEnvironmentVariable("GHSWITCH_HOME")
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GitHubProfileSwitch");
     public static readonly string FilePath = Path.Combine(Dir, "profiles.xml");
     static readonly XmlSerializer Xml = new XmlSerializer(typeof(List<Profile>));
+
+    // An on/off setting is an empty file that exists or not.
+    public static bool GetFlag(string name) { return File.Exists(Path.Combine(Dir, name)); }
+
+    public static void SetFlag(string name, bool on)
+    {
+        Directory.CreateDirectory(Dir);
+        if (on) File.WriteAllText(Path.Combine(Dir, name), "");
+        else File.Delete(Path.Combine(Dir, name));
+    }
 
     public static List<Profile> Load()
     {
@@ -58,21 +71,37 @@ public static class GitHub
         return Try(out value, "git", "config", "--global", "--get", key) ? value : null;
     }
 
+    // What this PC uses right now, read side by side because gh is slow to start.
+    public static Profile Current()
+    {
+        var login = Task.Run(() => ActiveLogin());
+        var name = Task.Run(() => GitValue("user.name"));
+        var email = Task.Run(() => GitValue("user.email"));
+        try { Task.WaitAll(login, name, email); }
+        catch (AggregateException ex) { throw new CommandException(ex.InnerException.Message); }
+        return new Profile { Login = login.Result, Name = name.Result, Email = email.Result };
+    }
+
     public static void SwitchLogin(string login)
     {
         Run("gh", "auth", "switch", "--hostname", "github.com", "--user", login);
     }
 
     // All or nothing: a half-done switch would push as one person and commit as another.
-    public static void Apply(Profile p)
+    public static void Apply(Profile p, List<Profile> all)
     {
-        string login = ActiveLogin(), name = GitValue("user.name"), email = GitValue("user.email");
+        var now = Current();
+        string login = now.Login, name = now.Name, email = now.Email;
         try
         {
             if (login != p.Login) SwitchLogin(p.Login);
-            Run("gh", "auth", "setup-git", "--hostname", "github.com");
-            SetGitValue("user.name", p.Name);
-            SetGitValue("user.email", p.Email);
+            // gh can take seconds to start, so skip this when Git already points at the installed gh.
+            var helper = GitValue("credential.https://github.com.helper") ?? "";
+            if (!helper.EndsWith("auth git-credential") || helper.IndexOf(Folders.GhPath(), StringComparison.OrdinalIgnoreCase) < 0)
+                Run("gh", "auth", "setup-git", "--hostname", "github.com");
+            if (name != p.Name) SetGitValue("user.name", p.Name);
+            if (email != p.Email) SetGitValue("user.email", p.Email);
+            Folders.Sync(all);
         }
         catch
         {
@@ -104,8 +133,15 @@ public static class GitHub
             Label = "",
             Login = login,
             Name = f[0],
-            Email = f[1] != "" ? f[1] : f[2] + "+" + login + "@users.noreply.github.com"
+            Email = f[1] != "" ? f[1] : NoReply(f[2], login)
         };
+    }
+
+    static string NoReply(string id, string login) { return id + "+" + login + "@users.noreply.github.com"; }
+
+    public static string PrivateEmail(string login)
+    {
+        return NoReply(Run("gh", "api", "users/" + login, "--jq", ".id"), login);
     }
 
     public static Process StartLogin(Action<string> onCode, Action<string> onLine)
@@ -128,7 +164,7 @@ public static class GitHub
         return p;
     }
 
-    static string Run(string exe, params string[] args)
+    public static string Run(string exe, params string[] args)
     {
         string output;
         if (!Try(out output, exe, args)) throw new CommandException(output == "" ? exe + " failed." : output);

@@ -17,7 +17,7 @@ github.com:
     oauth_token: fake-a
 '@ | Set-Content "$dir\hosts.yml"
     & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 "/out:$dir\tests.exe" `
-        /r:System.Xml.dll "$PSScriptRoot\src\Core.cs" "$PSScriptRoot\src\Tests.cs"
+        /r:System.Xml.dll "$PSScriptRoot\src\Core.cs" "$PSScriptRoot\src\Folders.cs" "$PSScriptRoot\src\Tests.cs"
     if ($LASTEXITCODE) { throw 'Test build failed' }
     & "$dir\tests.exe"
     $code = $LASTEXITCODE

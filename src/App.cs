@@ -23,7 +23,7 @@ using Forms = System.Windows.Forms;
 using MediaColor = System.Windows.Media.Color;
 
 [assembly: AssemblyTitle("GitHub Profile Switch")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 public class App
 {
@@ -39,8 +39,10 @@ public class App
     readonly TranslateTransform slide = new TranslateTransform();
     readonly SoundPlayer click = new SoundPlayer(ClickSound());
     List<Profile> profiles;
-    string activeLogin;
+    string activeLogin, folderError;
     string switchError; // stays on screen until the next attempt
+    const string NoSound = "no-sound", NoShortcut = "no-shortcut";
+    IntPtr window;
     int selected, wheel;
     bool busy, dialogOpen, exiting, trayHintShown;
 
@@ -49,9 +51,16 @@ public class App
     [STAThread]
     static void Main(string[] args)
     {
+        if (args.Contains("--unlink-folders")) // run by the uninstaller
+        {
+            try { Folders.Sync(new List<Profile>()); } catch (CommandException) { Environment.ExitCode = 1; }
+            return;
+        }
         bool first;
-        using (var mutex = new Mutex(true, "GitHubProfileSwitch", out first))
-        using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, "GitHubProfileSwitch.Show"))
+        // Tests use their own data folder, so give them their own instance too.
+        var id = "GitHubProfileSwitch" + (Environment.GetEnvironmentVariable("GHSWITCH_HOME") ?? "").Replace('\\', '/');
+        using (var mutex = new Mutex(true, id, out first))
+        using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, id + ".Show"))
         {
             if (!first) { show.Set(); return; }
             var wpf = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -98,12 +107,31 @@ public class App
         settle.Tick += (s, e) => SwitchToSelected();
         Get<Button>("Add").Click += (s, e) => AddProfile();
         Get<Button>("Edit").Click += (s, e) => EditProfile();
+        Get<Button>("Folders").Click += (s, e) => EditFolders();
         Get<Button>("Remove").Click += (s, e) => RemoveProfile();
 
         var startup = Get<CheckBox>("Startup");
         startup.IsChecked = OpensAtStartup;
         startup.Checked += (s, e) => OpensAtStartup = true;
         startup.Unchecked += (s, e) => OpensAtStartup = false;
+
+        var sound = Get<CheckBox>("Sound");
+        sound.IsChecked = !Store.GetFlag(NoSound);
+        sound.Checked += (s, e) => { Store.SetFlag(NoSound, false); click.Play(); };
+        sound.Unchecked += (s, e) => Store.SetFlag(NoSound, true);
+
+        // The shortcut needs a window handle even while the window has never been shown.
+        window = new WindowInteropHelper(win).EnsureHandle();
+        HwndSource.FromHwnd(window).AddHook(OnMessage);
+        var shortcut = Get<CheckBox>("Shortcut");
+        shortcut.IsChecked = !Store.GetFlag(NoShortcut) && RegisterShortcut();
+        shortcut.Checked += (s, e) =>
+        {
+            if (RegisterShortcut()) { Store.SetFlag(NoShortcut, false); return; }
+            shortcut.IsChecked = false;
+            SetStatus("Another app is already using Ctrl+Alt+G.", true);
+        };
+        shortcut.Unchecked += (s, e) => { UnregisterHotKey(window, 1); Store.SetFlag(NoShortcut, true); };
 
         win.Closing += OnClosing;
         win.Activated += (s, e) => Refresh(); // the account may have been changed in a terminal
@@ -113,7 +141,22 @@ public class App
         Rebuild();
         SetTray(-1);
         SetStatus("Checking…", false);
-        Refresh();
+        if (profiles.Any(p => p.Folders.Count > 0)) SyncFolders(); // a reinstall removed the links from Git
+        else Refresh();
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+    [DllImport("user32.dll")]
+    static extern bool UnregisterHotKey(IntPtr window, int id);
+
+    bool RegisterShortcut() { return RegisterHotKey(window, 1, 0x4003, 0x47); } // no repeat + Ctrl + Alt, G
+
+    IntPtr OnMessage(IntPtr hwnd, int message, IntPtr w, IntPtr l, ref bool handled)
+    {
+        if (message == 0x0312 && !dialogOpen && profiles.Count > 1) // WM_HOTKEY
+            Move((selected + 1) % profiles.Count - selected);
+        return IntPtr.Zero;
     }
 
     static List<Profile> ImportCurrent()
@@ -167,7 +210,7 @@ public class App
         var to = selected + step;
         if (to < 0 || to >= profiles.Count) return;
         selected = to;
-        click.Play();
+        if (Get<CheckBox>("Sound").IsChecked == true) click.Play();
         ShowSelected(true);
         SetStatus("Switching…", false);
         settle.Stop();
@@ -180,15 +223,31 @@ public class App
         if (busy || profiles.Count == 0) return;
         busy = true;
         switchError = null;
+        folderError = null;
         Profile target;
         do
         {
             target = profiles[selected];
             SetStatus("Switching…", false);
-            try { await Task.Run(() => GitHub.Apply(target)); }
+            try { await Task.Run(() => GitHub.Apply(target, profiles)); }
             catch (CommandException ex) { switchError = ex.Message; break; }
         } while (selected < profiles.Count && target != profiles[selected]);
         settle.Stop();
+        busy = false;
+        if (!win.IsVisible)
+            tray.ShowBalloonTip(3000, switchError == null ? "Now using " + target.Label : "Could not switch",
+                switchError ?? "@" + target.Login, switchError == null ? Forms.ToolTipIcon.None : Forms.ToolTipIcon.Error);
+        if (switchError == null) ShowState(target); // every step succeeded, so there is no need to ask gh again
+        else Refresh();
+    }
+
+    async void SyncFolders()
+    {
+        busy = true;
+        switchError = null;
+        folderError = null;
+        try { await Task.Run(() => Folders.Sync(profiles)); }
+        catch (CommandException ex) { folderError = ex.Message; }
         busy = false;
         Refresh();
     }
@@ -197,29 +256,28 @@ public class App
     async void Refresh()
     {
         if (busy || dialogOpen || settle.IsEnabled) return;
-        string login = null, name = null, email = null, error = null;
-        try
-        {
-            await Task.Run(() =>
-            {
-                login = GitHub.ActiveLogin();
-                name = GitHub.GitValue("user.name");
-                email = GitHub.GitValue("user.email");
-            });
-        }
+        Profile now = null;
+        string error = null;
+        try { now = await Task.Run(() => GitHub.Current()); }
         catch (CommandException ex) { error = ex.Message; }
         if (busy || dialogOpen || settle.IsEnabled) return; // the user moved on while this was reading
         if (error != null) { SetStatus(error, true); return; }
 
-        activeLogin = login;
+        ShowState(now);
+    }
+
+    void ShowState(Profile now)
+    {
+        var login = activeLogin = now.Login;
         var i = profiles.FindIndex(p => p.Login == login);
         if (i >= 0) selected = i;
         ShowSelected(false);
         SetTray(i);
         if (switchError != null) SetStatus("Could not switch. " + switchError, true);
+        else if (folderError != null) SetStatus("Could not update folders. " + folderError, true);
         else if (profiles.Count == 0) SetStatus("Add a profile to start.", false);
         else if (i < 0) SetStatus((login == null ? "Not signed in." : "Signed in as @" + login + ".") + " Click the roller to use this profile.", true);
-        else if (profiles[i].Name != name || profiles[i].Email != email)
+        else if (profiles[i].Name != now.Name || profiles[i].Email != now.Email)
             SetStatus("Git has a different name or email. Click the roller to fix it.", true);
         else SetStatus("Active", false);
     }
@@ -249,7 +307,10 @@ public class App
         Get<TextBlock>("Email").Text = p.Email;
         Get<Button>("Up").IsEnabled = selected > 0;
         Get<Button>("Down").IsEnabled = selected < profiles.Count - 1;
-        Get<Button>("Edit").IsEnabled = Get<Button>("Remove").IsEnabled = has;
+        Get<TextBlock>("Linked").Text = p.Folders.Count == 0 ? ""
+            : "Always used in " + (p.Folders.Count == 1 ? p.Folders[0] : p.Folders.Count + " folders");
+        Get<TextBlock>("Linked").ToolTip = p.Folders.Count == 0 ? null : string.Join("\n", p.Folders);
+        Get<Button>("Folders").IsEnabled = Get<Button>("Edit").IsEnabled = Get<Button>("Remove").IsEnabled = has;
 
         // Two blank rows sit above the first profile; the roller shows one row above and below the middle.
         var y = -(selected + 1) * RowHeight - 5;
@@ -342,7 +403,20 @@ public class App
         Store.Save(profiles);
         Rebuild();
         if (activeLogin == edited.Login) SwitchToSelected();
-        else Refresh();
+        else SyncFolders();
+    }
+
+    void EditFolders()
+    {
+        if (busy) return;
+        settle.Stop();
+        dialogOpen = true;
+        bool changed;
+        try { changed = FoldersDialog.Show(win, profiles, profiles[selected]); }
+        finally { dialogOpen = false; }
+        if (!changed) { Refresh(); return; }
+        Store.Save(profiles);
+        SyncFolders();
     }
 
     void RemoveProfile()
@@ -366,13 +440,18 @@ public class App
         profiles.Remove(p);
         Store.Save(profiles);
         Rebuild();
-        Refresh();
+        SyncFolders();
     }
 
     bool Confirm(string question)
     {
-        return MessageBox.Show(win, question + "\n\nNothing on GitHub is deleted.", Title,
-            MessageBoxButton.OKCancel) == MessageBoxResult.OK;
+        dialogOpen = true;
+        try
+        {
+            return MessageBox.Show(win, question + "\n\nNothing on GitHub is deleted.", Title,
+                MessageBoxButton.OKCancel) == MessageBoxResult.OK;
+        }
+        finally { dialogOpen = false; }
     }
 
     Profile OpenDialog(Profile edit)

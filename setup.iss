@@ -1,5 +1,5 @@
 ; Builds the installer: run build-setup.ps1
-#define Version "1.0.0"
+#define Version "1.1.0"
 #ifdef Test
   ; Separate names, so test-setup.ps1 never touches a real install or a running copy
   #define Name "GitHub Profile Switch TEST"
@@ -52,6 +52,10 @@ Filename: "{localappdata}\Microsoft\WindowsApps\winget.exe"; Parameters: "instal
 Filename: "{localappdata}\Microsoft\WindowsApps\winget.exe"; Parameters: "install --id GitHub.cli -e --source winget --accept-source-agreements --accept-package-agreements"; StatusMsg: "Installing GitHub CLI..."; Tasks: gh
 ; Started through Explorer because Setup's own PATH does not include tools installed a moment ago
 Filename: "{win}\explorer.exe"; Parameters: """{app}\{#Exe}"""; Description: "Open {#Name}"; Flags: postinstall nowait skipifsilent
+
+[UninstallRun]
+; Otherwise linked folders would keep their profile after the app is gone
+Filename: "{app}\{#Exe}"; Parameters: "--unlink-folders"; RunOnceId: "UnlinkFolders"
 
 [Code]
 function Missing(Tool: String): Boolean;

@@ -7,8 +7,10 @@ A small Windows app for people with more than one GitHub account. Turn the rolle
 ## Features
 
 - **One-step switching:** changes the active GitHub account and the name and email on your commits together. If any part fails, it puts the previous profile back.
-- **Roller control:** scroll it, use the up/down buttons or press the arrow keys. It clicks as it turns.
-- **Runs in the background:** switch from the icon near the clock without opening the window.
+- **Linked folders:** choose a folder such as `D:\Work`, and projects inside it always use the profile you pick, even if you forget to switch.
+- **Roller control:** scroll it, use the up/down buttons or press the arrow keys. It clicks as it turns, and you can turn the sound off.
+- **Runs in the background:** switch with **Ctrl+Alt+G** or from the icon near the clock, without opening the window.
+- **Private email:** one button fills in GitHub's no-reply address, so your own email stays out of public commits.
 - **Open at startup:** optional.
 - **No passwords stored:** you sign in through your browser, and [GitHub CLI](https://cli.github.com) keeps the sign-ins.
 
@@ -29,18 +31,24 @@ You need Windows 10 or 11, [Git](https://git-scm.com) and [GitHub CLI](https://c
 4. Give the profile a label, check the commit name and email, and save.
 5. Turn the roller to switch. The right side shows **Active** when the switch is done.
 
+### Link a folder to a profile
+
+Turn the roller to the profile, click **Folders**, then **Add folder**. You can pick one project or a folder that holds many. If one linked folder is inside another, the inner one wins.
+
+This uses Git's own settings, so it works even when the app is closed. It covers commits, pushes, pulls and clones. `gh` commands you type yourself still use the active profile.
+
 Closing the window keeps the app running near the clock. To quit, right-click its icon and choose **Exit**.
 
 ## Good to know
 
-- The active profile applies to every project on the PC until you switch again.
+- The active profile applies to every project outside your linked folders until you switch again.
 - A project with its own `user.name` or `user.email` keeps using those.
-- Only `https://github.com/...` remotes switch. `git@github.com:...` (SSH) remotes use your SSH key instead.
+- Only `https://github.com/...` remotes switch, in linked folders too. `git@github.com:...` (SSH) remotes use your SSH key instead.
 - Switching runs `gh auth setup-git`, so GitHub CLI handles Git sign-in for github.com.
 - It does not change which account is signed in on github.com in your browser.
 - **Remove** takes a profile out of the app. To sign out as well, run `gh auth logout`.
 
-The app saves labels, usernames, names and emails in `%APPDATA%\GitHubProfileSwitch`. They stay there after you uninstall.
+The app saves labels, usernames, names and emails in `%APPDATA%\GitHubProfileSwitch`. They stay there after you uninstall, but folder links are removed from Git.
 
 ## Build from source
 

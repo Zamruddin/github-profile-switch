@@ -43,6 +43,7 @@
             <TextBlock x:Name="Login" Margin="0,2,0,12" FontSize="14" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
             <TextBlock x:Name="Person" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
             <TextBlock x:Name="Email" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="Linked" Margin="0,8,0,10" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </DockPanel>
       </Border>
@@ -50,9 +51,16 @@
     <DockPanel Margin="0,18,0,0" LastChildFill="False">
       <Button x:Name="Add" Content="Add profile"/>
       <Button x:Name="Edit" Content="Edit" Margin="8,0,0,0"/>
+      <Button x:Name="Folders" Content="Folders" Margin="8,0,0,0"/>
       <Button x:Name="Remove" Content="Remove" Margin="8,0,0,0"/>
-      <CheckBox x:Name="Startup" Content="Open at startup" DockPanel.Dock="Right" VerticalAlignment="Center"
-                Foreground="{DynamicResource Ink}" FocusVisualStyle="{DynamicResource Focus}"/>
     </DockPanel>
+    <WrapPanel Margin="0,16,0,0">
+      <CheckBox x:Name="Startup" Content="Open at startup" Margin="0,0,22,0"
+                Foreground="{DynamicResource Ink}" FocusVisualStyle="{DynamicResource Focus}"/>
+      <CheckBox x:Name="Sound" Content="Roller sound" Margin="0,0,22,0"
+                Foreground="{DynamicResource Ink}" FocusVisualStyle="{DynamicResource Focus}"/>
+      <CheckBox x:Name="Shortcut" Content="Switch with Ctrl+Alt+G"
+                Foreground="{DynamicResource Ink}" FocusVisualStyle="{DynamicResource Focus}"/>
+    </WrapPanel>
   </StackPanel>
 </Window>

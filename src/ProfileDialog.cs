@@ -102,9 +102,17 @@ public class ProfileDialog
         name.Text = p.Name;
         email.Text = p.Email;
         label.Focus();
+        var hide = Get<Button>("Private");
+        hide.Click += async (s, e) =>
+        {
+            hide.IsEnabled = false;
+            try { email.Text = await Task.Run(() => GitHub.PrivateEmail(p.Login)); }
+            catch (CommandException ex) { Get<TextBlock>("PrivateNote").Text = "Could not get it. " + ex.Message; }
+            hide.IsEnabled = true;
+        };
         save.Click += (s, e) =>
         {
-            result = new Profile { Login = p.Login, Label = label.Text.Trim(), Name = name.Text.Trim(), Email = email.Text.Trim() };
+            result = new Profile { Login = p.Login, Label = label.Text.Trim(), Name = name.Text.Trim(), Email = email.Text.Trim(), Folders = p.Folders };
             win.Close();
         };
     }
