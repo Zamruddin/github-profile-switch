@@ -19,12 +19,22 @@ git config --global 'includeIf.gitdir/i:**/.path' "$data/folders.gitconfig"
 function Check($ok, $what) { "$(if ($ok) { 'ok    ' } else { $script:bad++; 'FAIL  ' })$what" }
 function Startup { (Get-ItemProperty $runKey).GhSwitchSetupTest }
 
-$p = Start-Process "$PSScriptRoot\.tools\test\$name Setup.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS="startup,desktop"' -Wait -PassThru
+$setup = "$PSScriptRoot\.tools\test\$name Setup.exe"
+$p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS="startup,desktop"' -Wait -PassThru
 Check ($p.ExitCode -eq 0) 'setup finishes'
 Check ((Get-FileHash $exe).Hash -eq (Get-FileHash "$PSScriptRoot\GitHubProfileSwitch.exe").Hash) 'app installed'
 Check ((Test-Path $menu) -and (Test-Path $desk)) 'start menu and desktop shortcuts'
 Check ((Startup) -eq "`"$exe`" --tray") 'opens at startup'
 Check ((Get-ItemProperty $apps).DisplayName -eq $name) 'listed in installed apps'
+
+# What the app does to update itself: nothing the user turned off may come back
+Remove-ItemProperty $runKey GhSwitchSetupTest; Remove-Item $desk
+Start-Process $setup '/SILENT /NORESTART /RELAUNCH=1 /MERGETASKS="!startup,!desktop,!git,!gh"' -Wait:$false
+$app = $null
+for ($i = 0; $i -lt 60 -and -not $app; $i++) { Start-Sleep -Milliseconds 500; $app = Get-Process GhSwitchSetupTest -ErrorAction SilentlyContinue }
+Check ([bool]$app) 'update opens the app again'
+Check (-not ((Test-Path $desk) -or (Startup))) 'update keeps shortcut and startup choices'
+Start-Sleep 2
 
 Start-Process "$dir\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$log`"" -Wait
 $left = @($dir, $menu, $desk, $apps | Where-Object { Test-Path $_ }) + @(Startup | Where-Object { $_ })

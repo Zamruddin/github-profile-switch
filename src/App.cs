@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Media;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -23,7 +24,7 @@ using Forms = System.Windows.Forms;
 using MediaColor = System.Windows.Media.Color;
 
 [assembly: AssemblyTitle("GitHub Profile Switch")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 public class App
 {
@@ -39,6 +40,9 @@ public class App
     readonly TranslateTransform slide = new TranslateTransform();
     readonly SoundPlayer click = new SoundPlayer(ClickSound());
     List<Profile> profiles;
+    readonly DispatcherTimer updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
+    Update update;
+    bool updating;
     string activeLogin, folderError;
     string switchError; // stays on screen until the next attempt
     const string NoSound = "no-sound", NoShortcut = "no-shortcut";
@@ -133,6 +137,13 @@ public class App
         };
         shortcut.Unchecked += (s, e) => { UnregisterHotKey(window, 1); Store.SetFlag(NoShortcut, true); };
 
+        Get<Button>("Update").Click += (s, e) => { if (update != null) InstallUpdate(); else CheckForUpdate(true); };
+        updateTimer.Tick += (s, e) => CheckForUpdate(false);
+        updateTimer.Start();
+        tray.BalloonTipClicked += (s, e) => ShowWindow();
+        Updater.CleanUp();
+        CheckForUpdate(false);
+
         win.Closing += OnClosing;
         win.Activated += (s, e) => Refresh(); // the account may have been changed in a terminal
         tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
@@ -157,6 +168,56 @@ public class App
         if (message == 0x0312 && !dialogOpen && profiles.Count > 1) // WM_HOTKEY
             Move((selected + 1) % profiles.Count - selected);
         return IntPtr.Zero;
+    }
+
+    async void CheckForUpdate(bool asked)
+    {
+        if (updating || update != null) return;
+        updating = true;
+        var button = Get<Button>("Update");
+        if (asked) button.Content = "Checking…";
+        try
+        {
+            var current = Assembly.GetExecutingAssembly().GetName().Version;
+            update = await Task.Run(() => Updater.Find(current));
+            if (update != null)
+            {
+                button.Content = "Update to " + update.Version;
+                button.Background = new SolidColorBrush(MediaColor.FromRgb(0xFF, 0xD9, 0x66));
+                if (!win.IsVisible) tray.ShowBalloonTip(5000, "Version " + update.Version + " is ready", "Click to open the app, then choose Update.", Forms.ToolTipIcon.None);
+            }
+            else if (asked) button.Content = "Up to date";
+        }
+        catch (WebException)
+        {
+            if (asked) button.Content = "Could not check"; // when not asked, stay quiet and try again in an hour
+        }
+        updating = false;
+    }
+
+    async void InstallUpdate()
+    {
+        if (updating || busy) return;
+        updating = true;
+        var button = Get<Button>("Update");
+        button.IsEnabled = false;
+        button.Content = "Downloading…";
+        try
+        {
+            var setup = await Task.Run(() => Updater.Download(update));
+            // Leave the user's shortcut and startup choices as they are, then open the new version.
+            System.Diagnostics.Process.Start(setup, "/SILENT /NORESTART /RELAUNCH=1 /MERGETASKS=\"!startup,!desktop,!git,!gh\"");
+            exiting = true;
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            if (!(ex is WebException || ex is IOException || ex is Win32Exception || ex is UnauthorizedAccessException)) throw;
+            button.Content = "Try update again";
+            button.IsEnabled = true;
+            SetStatus("Could not update. " + ex.Message, true);
+            updating = false;
+        }
     }
 
     static List<Profile> ImportCurrent()

@@ -68,6 +68,23 @@ static class Tests
             "unlinking leaves nothing in the Git config");
     }
 
+    static void UpdateTests()
+    {
+        const string Json = "{\"tag_name\":\"v1.10.0\",\"assets\":[{\"name\":\"Setup.exe\",\"digest\":\"sha256:AB\",\"browser_download_url\":\"https://github.com/Zamruddin/github-profile-switch/releases/download/v1.10.0/Setup.exe\"}]}";
+        Check(Updater.Parse(Json, new Version("1.9.0.0")) != null, "1.10 is newer than 1.9");
+        Check(Updater.Parse(Json, new Version("1.10.0.0")) == null, "same version is not an update");
+        Check(Updater.Parse(Json.Replace("github.com/Zam", "example.com/Zam"), new Version("1.0")) == null, "download from another site is refused");
+        Check(Updater.Parse(Json.Replace("\"sha256:AB\"", "null"), new Version("1.0")) == null, "release without a checksum is refused");
+
+        var real = Updater.Find(new Version("1.0.0.0")); // needs internet
+        var file = Updater.Download(real);
+        Check(new FileInfo(file).Length > 1000000, "real release downloads and matches its checksum");
+        real.Sha256 = new string('0', 64);
+        var refused = false;
+        try { Updater.Download(real); } catch (System.Net.WebException) { refused = true; }
+        Check(refused && !File.Exists(file), "download with a wrong checksum is deleted");
+    }
+
     static void Main()
     {
         if (Environment.GetEnvironmentVariable("GHSWITCH_HOME") == null) throw new Exception("Use test.ps1");
@@ -97,6 +114,7 @@ static class Tests
 
         Store.Save(new List<Profile> { a });
         Store.Save(new List<Profile> { a, b });
+        UpdateTests();
         var loaded = Store.Load();
         File.WriteAllText(Store.FilePath, "<ArrayOfProfile><Profile><Label>L</Label><Login>x</Login></Profile></ArrayOfProfile>");
         Check(Store.Load()[0].Folders.Count == 0, "profiles saved by version 1.0 still load");

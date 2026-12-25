@@ -27,6 +27,6 @@ if (-not (Test-Path $ico)) {
     "/out:$PSScriptRoot\GitHubProfileSwitch.exe" "/win32icon:$ico" `
     "/resource:$src\main.xaml,main.xaml" "/resource:$src\dialog.xaml,dialog.xaml" "/resource:$src\folders.xaml,folders.xaml" "/resource:$src\theme.xaml,theme.xaml" `
     "/lib:$fw\WPF" /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll "/r:$fw\System.Xaml.dll" `
-    /r:System.Xml.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
-    "$src\Core.cs" "$src\Folders.cs" "$src\FoldersDialog.cs" "$src\ProfileDialog.cs" "$src\App.cs"
+    /r:System.Xml.dll /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
+    "$src\Core.cs" "$src\Folders.cs" "$src\FoldersDialog.cs" "$src\FolderPicker.cs" "$src\Updater.cs" "$src\ProfileDialog.cs" "$src\App.cs"
 if ($LASTEXITCODE) { throw 'Build failed' }

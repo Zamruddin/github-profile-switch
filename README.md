@@ -11,6 +11,7 @@ A small Windows app for people with more than one GitHub account. Turn the rolle
 - **Roller control:** scroll it, use the up/down buttons or press the arrow keys. It clicks as it turns, and you can turn the sound off.
 - **Runs in the background:** switch with **Ctrl+Alt+G** or from the icon near the clock, without opening the window.
 - **Private email:** one button fills in GitHub's no-reply address, so your own email stays out of public commits.
+- **Updates itself:** when a new version is released here, the app tells you and installs it with one click.
 - **Open at startup:** optional.
 - **No passwords stored:** you sign in through your browser, and [GitHub CLI](https://cli.github.com) keeps the sign-ins.
 
@@ -33,7 +34,7 @@ You need Windows 10 or 11, [Git](https://git-scm.com) and [GitHub CLI](https://c
 
 ### Link a folder to a profile
 
-Turn the roller to the profile, click **Folders**, then **Add folder**. You can pick one project or a folder that holds many. If one linked folder is inside another, the inner one wins.
+Turn the roller to the profile and click **Folders**. Drag folders from Explorer onto the list, or click **Add folders** and pick one or several. A folder can be one project or hold many. If one linked folder is inside another, the inner one wins.
 
 This uses Git's own settings, so it works even when the app is closed. It covers commits, pushes, pulls and clones. `gh` commands you type yourself still use the active profile.
 
@@ -48,6 +49,8 @@ Closing the window keeps the app running near the clock. To quit, right-click it
 - It does not change which account is signed in on github.com in your browser.
 - **Remove** takes a profile out of the app. To sign out as well, run `gh auth logout`.
 
+The app asks GitHub for its latest release when it starts and once an hour. It downloads an update only when you click **Update**, and checks the file against GitHub's checksum before running it.
+
 The app saves labels, usernames, names and emails in `%APPDATA%\GitHubProfileSwitch`. They stay there after you uninstall, but folder links are removed from Git.
 
 ## Build from source
@@ -57,9 +60,16 @@ The app is C# and WPF, built with the compiler included in Windows. You don't ne
 | Command | What it does |
 | --- | --- |
 | `.\build.ps1` | Builds `GitHubProfileSwitch.exe`. Exit the app first. |
-| `.\test.ps1` | Checks switching, using fake accounts in a temp folder. |
+| `.\test.ps1` | Checks switching, linked folders and updates, using fake accounts in a temp folder. Needs internet. |
 | `.\build-setup.ps1` | Builds the installer into `dist`. Needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) in `.tools\InnoSetup`. |
 | `.\test-setup.ps1` | Installs and uninstalls a separately named test copy. |
+
+## Release a new version
+
+1. Raise `AssemblyVersion` in `src\App.cs`, then run `build.ps1` and `build-setup.ps1`.
+2. Create a GitHub release tagged with the same version, such as `v1.3.0`, and attach the installer from `dist`.
+
+Installed apps pick up the release, not each push.
 
 ## License
 
